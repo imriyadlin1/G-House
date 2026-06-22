@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "UserPermissions": {
+      "title": "UserPermissions",
+      "description": "Permissions for a user role",
+      "type": "object",
+      "properties": {
+        "manageExpenses": { "type": "boolean" },
+        "manageTasks": { "type": "boolean" },
+        "manageBudget": { "type": "boolean" },
+        "managePlants": { "type": "boolean" },
+        "manageSettings": { "type": "boolean" }
+      },
+      "required": ["manageExpenses", "manageTasks", "manageBudget", "managePlants", "manageSettings"]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "A member of the household with specific permissions",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["Owner", "Member"] },
+        "permissions": { "type": "object", "$ref": "#/entities/UserPermissions" }
+      },
+      "required": ["uid", "email", "displayName", "role", "permissions"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "An expense item of the household",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "category": { "type": "string" },
+        "date": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" }
+      },
+      "required": ["title", "amount", "category", "date", "createdBy", "createdByName"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A household task/chore",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "assignee": { "type": "string" },
+        "assigneeName": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "category": { "type": "string" },
+        "googleCalendarEventId": { "type": "string" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["title", "assignee", "assigneeName", "dueDate", "completed", "category", "createdBy"]
+    },
+    "Plant": {
+      "title": "Plant",
+      "description": "A house plant",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "room": { "type": "string" },
+        "moisture": { "type": "integer" },
+        "light": { "type": "string", "enum": ["נמוך", "בינוני", "גבוה"] },
+        "lastWatered": { "type": "string" }
+      },
+      "required": ["name", "room", "moisture", "light", "lastWatered"]
+    },
+    "BudgetItem": {
+      "title": "BudgetItem",
+      "description": "Monthly budget limit and current spending for a specific category",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string" },
+        "limit": { "type": "number" },
+        "spent": { "type": "number" }
+      },
+      "required": ["category", "limit", "spent"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Dynamic workspace-decoupled AI agent configurations and guidelines",
+      "type": "object",
+      "properties": {
+        "prompt_instruction": { "type": "string" },
+        "welcome_message": { "type": "string" },
+        "model_name": { "type": "string" }
+      },
+      "required": ["prompt_instruction", "welcome_message", "model_name"]
+    }
+  },
+  "firestore": {
+    "household_members": {
+      "schema": "HouseholdMember",
+      "description": "Records representing user/member metadata and permission maps"
+    },
+    "expenses": {
+      "schema": "Expense",
+      "description": "Track spending lists logged by house members"
+    },
+    "tasks": {
+      "schema": "Task",
+      "description": "Household tasks/chores aligned with Google Calendar"
+    },
+    "plants": {
+      "schema": "Plant",
+      "description": "Interactive houseplants being tracked inside the system"
+    },
+    "budget_limits": {
+      "schema": "BudgetItem",
+      "description": "Setting category-based budgets and tracking spending totals"
+    },
+    "app_settings": {
+      "schema": "AppSettings",
+      "description": "Global custom configurations for model and agent system role"
+    }
+  }
+}

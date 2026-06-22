@@ -1,0 +1,6 @@
+{
+  "name": "G-House",
+  "description": "דאשבורד ניהול בית חכם מקיף בעברית עם סנכרון ליומן גוגל, ניהול משימות והוצאות, מעקב עציצים וסוכן AI מבוסס Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

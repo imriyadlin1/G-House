@@ -1,0 +1,175 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global safety net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper Primitives & Gates
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isHouseholdMember() {
+      return isSignedIn() && exists(/databases/$(database)/documents/household_members/$(request.auth.uid));
+    }
+
+    function getMemberData(uid) {
+      return get(/databases/$(database)/documents/household_members/$(uid)).data;
+    }
+
+    function isOwnerOfHousehold() {
+      return isHouseholdMember() && getMemberData(request.auth.uid).role == 'Owner';
+    }
+
+    function hasPermission(uid, perm) {
+      return getMemberData(uid).permissions[perm] == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Household Members Collection Matcher
+    match /household_members/{memberId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() && request.auth.uid == memberId && 
+                      incoming().uid == memberId && 
+                      incoming().email == request.auth.token.email &&
+                      incoming().role in ['Owner', 'Member'] &&
+                      incoming().permissions is map &&
+                      incoming().permissions.manageExpenses is bool &&
+                      incoming().permissions.manageTasks is bool &&
+                      incoming().permissions.manageBudget is bool &&
+                      incoming().permissions.managePlants is bool &&
+                      incoming().permissions.manageSettings is bool;
+      
+      allow update: if isSignedIn() && (
+        isOwnerOfHousehold() || 
+        (
+          request.auth.uid == memberId && 
+          incoming().role == existing().role && 
+          incoming().permissions.manageExpenses == existing().permissions.manageExpenses &&
+          incoming().permissions.manageTasks == existing().permissions.manageTasks &&
+          incoming().permissions.manageBudget == existing().permissions.manageBudget &&
+          incoming().permissions.managePlants == existing().permissions.managePlants &&
+          incoming().permissions.manageSettings == existing().permissions.manageSettings &&
+          incoming().displayName is string && incoming().displayName.size() <= 200
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // Expenses Collection Matches
+    match /expenses/{expenseId} {
+      allow read, list: if isHouseholdMember();
+
+      allow create: if isHouseholdMember() && 
+                    hasPermission(request.auth.uid, 'manageExpenses') && 
+                    incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 200 &&
+                    incoming().amount is number && incoming().amount >= 0 &&
+                    incoming().category is string && incoming().category.size() <= 100 &&
+                    incoming().date is string && incoming().date.size() <= 50 &&
+                    incoming().createdBy == request.auth.uid &&
+                    incoming().createdByName is string && incoming().createdByName.size() <= 200;
+
+      allow update: if false; // Expenses are immutable in G-House UI
+
+      allow delete: if isHouseholdMember() && 
+                    hasPermission(request.auth.uid, 'manageExpenses') && 
+                    (existing().createdBy == request.auth.uid || isOwnerOfHousehold());
+    }
+
+    // Tasks Collection Matches
+    match /tasks/{taskId} {
+      allow read, list: if isHouseholdMember();
+
+      allow create: if isHouseholdMember() && 
+                    hasPermission(request.auth.uid, 'manageTasks') && 
+                    incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 500 &&
+                    incoming().assignee is string && incoming().assignee.size() <= 128 &&
+                    incoming().assigneeName is string && incoming().assigneeName.size() <= 200 &&
+                    incoming().dueDate is string && incoming().dueDate.size() <= 50 &&
+                    incoming().completed is bool &&
+                    incoming().category is string && incoming().category.size() <= 100 &&
+                    incoming().createdBy == request.auth.uid &&
+                    (!('googleCalendarEventId' in incoming()) || (incoming().googleCalendarEventId is string && incoming().googleCalendarEventId.size() <= 256));
+
+      allow update: if isHouseholdMember() && (
+        // Authorized task managers can fully update
+        (hasPermission(request.auth.uid, 'manageTasks') && (existing().createdBy == request.auth.uid || isOwnerOfHousehold() || existing().assignee == request.auth.uid)) ||
+        // Assigned users can only toggle completion status
+        (existing().assignee == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['completed']) && incoming().completed is bool)
+      );
+
+      allow delete: if isHouseholdMember() && 
+                    hasPermission(request.auth.uid, 'manageTasks') && 
+                    (existing().createdBy == request.auth.uid || isOwnerOfHousehold());
+    }
+
+    // Plants Collection Matches
+    match /plants/{plantId} {
+      allow read, list: if isHouseholdMember();
+
+      allow create: if isHouseholdMember() && 
+                    hasPermission(request.auth.uid, 'managePlants') && 
+                    incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 200 &&
+                    incoming().room is string && incoming().room.size() <= 100 &&
+                    incoming().moisture is number && incoming().moisture >= 0 && incoming().moisture <= 100 &&
+                    incoming().light in ['נמוך', 'בינוני', 'גבוה'] &&
+                    incoming().lastWatered is string && incoming().lastWatered.size() <= 50;
+
+      allow update: if isHouseholdMember() && (
+        // Full update by plant managers
+        (hasPermission(request.auth.uid, 'managePlants')) ||
+        // Non-manager members can update moisture and water date
+        (incoming().diff(existing()).affectedKeys().hasOnly(['moisture', 'lastWatered']) && 
+         incoming().moisture is number && incoming().moisture >= 0 && incoming().moisture <= 100 &&
+         incoming().lastWatered is string && incoming().lastWatered.size() <= 50)
+      );
+
+      allow delete: if isHouseholdMember() && 
+                    hasPermission(request.auth.uid, 'managePlants');
+    }
+
+    // Budget Limits Collection Matches
+    match /budget_limits/{category} {
+      allow read, list: if isHouseholdMember();
+
+      allow create, delete: if isOwnerOfHousehold() && 
+                            incoming().category is string && incoming().category.size() <= 100 &&
+                            incoming().limit is number && incoming().limit >= 0 &&
+                            incoming().spent is number && incoming().spent >= 0;
+
+      allow update: if isHouseholdMember() && (
+        // Manual limits adjusted by budget manager
+        (hasPermission(request.auth.uid, 'manageBudget') && 
+         incoming().category == existing().category &&
+         incoming().limit is number && incoming().limit >= 0 &&
+         incoming().spent is number && incoming().spent >= 0) ||
+        // Recalculating spent amounts automatically inside App.tsx (Any logged-in member can trigger this)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['spent']) && 
+         incoming().spent is number && incoming().spent >= 0)
+      );
+    }
+
+    // App Settings Collection Matches
+    match /app_settings/{documentId} {
+      allow read: if isHouseholdMember();
+
+      allow write: if isOwnerOfHousehold() && 
+                    incoming().prompt_instruction is string && incoming().prompt_instruction.size() <= 5000 &&
+                    incoming().welcome_message is string && incoming().welcome_message.size() <= 1000 &&
+                    incoming().model_name is string && incoming().model_name.size() <= 100;
+    }
+
+  }
+}

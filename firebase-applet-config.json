@@ -1,0 +1,10 @@
+{
+  "projectId": "eighth-force-mrr5c",
+  "appId": "1:521537128935:web:66781b3a57d96416111542",
+  "apiKey": "import.meta.env.VITE_FIREBASE_API_KEY",
+  "authDomain": "eighth-force-mrr5c.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-3ff0ef38-a136-4c1d-b3ef-6a21a2438c40",
+  "storageBucket": "eighth-force-mrr5c.firebasestorage.app",
+  "messagingSenderId": "521537128935",
+  "measurementId": ""
+}
